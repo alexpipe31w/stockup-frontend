@@ -32,7 +32,7 @@ export const NAV: NavItem[] = [
   { key: 'kitchen', to: '/cocina', label: 'Cocina', short: 'Cocina', desc: 'Tablero de pedidos', icon: ChefHat, needs: 'products', kitchenOnly: true },
   { key: 'services', to: '/services', label: 'Servicios', short: 'Servicios', desc: 'Servicios del negocio', icon: Briefcase, needs: 'services' },
   { key: 'orders', to: '/orders', label: 'Ventas Productos', short: 'Ventas', desc: 'Ordenes de productos', icon: ShoppingCart, needs: 'products' },
-  { key: 'service-orders', to: '/service-orders', label: 'Ventas Servicios', short: 'V. Serv.', desc: 'Citas cobradas / servicios', icon: ClipboardList, needs: 'services' },
+  { key: 'service-orders', to: '/service-orders', label: 'Ventas Servicios', short: 'Cobros', desc: 'Citas cobradas / servicios', icon: ClipboardList, needs: 'services' },
   { key: 'customers', to: '/customers', label: 'Clientes', short: 'Clientes', desc: 'Base de clientes', icon: Users },
   { key: 'analytics', to: '/analytics', label: 'Analíticas', short: 'Analíticas', desc: 'Reportes y asesor IA', icon: BarChart3 },
   { key: 'config', to: '/config', label: 'Configuración', short: 'Ajustes', desc: 'Ajustes del negocio', icon: Settings },

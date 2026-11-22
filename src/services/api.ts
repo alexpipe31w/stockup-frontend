@@ -554,6 +554,9 @@ export const updateStoreTheme = (storeId: string, data: {
 export const getStore    = (storeId: string) =>
   api.get(`/stores/${storeId}`);
 
+export const getNavPins = () => api.get<{ pins: string[] }>('/auth/me/nav-pins');
+export const setNavPins = (pins: string[]) => api.put<{ pins: string[] }>('/auth/me/nav-pins', { pins });
+
 export const updateStore = (storeId: string, data: Record<string, any>) =>
   api.patch(`/stores/${storeId}`, data);
 
