@@ -58,3 +58,23 @@ export function pinnedFirst(items: NavItem[], pins: string[]) {
   const set = new Set(pinned.map((i) => i.key));
   return { pinned, rest: items.filter((i) => !set.has(i.key)) };
 }
+
+const DEFAULT_TABS = ['dashboard', 'conversations', 'appointments', 'campaigns'];
+const FALLBACK_TABS = ['products', 'orders', 'customers', 'services'];
+export const BOTTOM_TABS = 4;
+
+/**
+ * Pestañas de la barra inferior del móvil (sin contar "Más"): los fijados primero, en
+ * su orden; si faltan hasta 4, se completan con las de siempre y luego con las de reserva
+ * (p. ej. una tienda solo de productos no tiene Citas y entra Productos).
+ */
+export function bottomTabs(items: NavItem[], pins: string[]): NavItem[] {
+  const byKey = new Map(items.map((i) => [i.key, i]));
+  const out: NavItem[] = pinnedFirst(items, pins).pinned.slice(0, BOTTOM_TABS);
+  for (const k of [...DEFAULT_TABS, ...FALLBACK_TABS]) {
+    if (out.length >= BOTTOM_TABS) break;
+    const it = byKey.get(k);
+    if (it && !out.includes(it)) out.push(it);
+  }
+  return out;
+}

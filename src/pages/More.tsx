@@ -1,33 +1,24 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import {
-  ShoppingBag, Briefcase, Users, BarChart3, Settings,
-  ChevronRight, Smartphone, ShoppingCart, LogOut, ClipboardList, UtensilsCrossed, ChefHat,
-} from 'lucide-react';
+import { ChevronRight, LogOut, Pin, PinOff } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useStoreFlags } from '../hooks/useStoreFlags';
-
-const moreItems = [
-  { to: '/whatsapp',   label: 'WhatsApp',      icon: Smartphone,   desc: 'Conectar dispositivo' },
-  { to: '/products',   label: 'Productos',     icon: ShoppingBag,  desc: 'Catálogo y stock' },
-  { to: '/services',   label: 'Servicios',     icon: Briefcase,    desc: 'Servicios del negocio' },
-  { to: '/orders',        label: 'Ventas Productos',   icon: ShoppingCart,  desc: 'Ordenes de productos' },
-  { to: '/service-orders',label: 'Ventas Servicios',   icon: ClipboardList, desc: 'Citas cobradas / servicios' },
-  { to: '/customers',  label: 'Clientes',      icon: Users,        desc: 'Base de clientes' },
-  { to: '/analytics',  label: 'Analíticas',    icon: BarChart3,    desc: 'Reportes y asesor IA' },
-  { to: '/config',     label: 'Configuración', icon: Settings,     desc: 'Ajustes del negocio' },
-];
-
-const menuItem = { to: '/menu', label: 'Menú', icon: UtensilsCrossed, desc: 'Secciones y opciones' };
-const kitchenItem = { to: '/cocina', label: 'Cocina', icon: ChefHat, desc: 'Tablero de pedidos' };
+import { usePinToggle } from '../hooks/usePinToggle';
+import { visibleNav, pinnedFirst, bottomTabs } from '../navigation';
+import PinNotice from '../components/PinNotice';
 
 export default function More() {
   const { user, logout } = useAuth() as any;
   const navigate = useNavigate();
-  const { kitchenEnabled } = useStoreFlags();
-  const items = kitchenEnabled
-    ? moreItems.flatMap((it) => (it.to === '/products' ? [it, menuItem, kitchenItem] : [it]))
-    : moreItems;
+  const { kitchenEnabled, sells } = useStoreFlags();
+  const { pins, onPin, notice } = usePinToggle();
+
+  const all = visibleNav({ sells, kitchenEnabled, role: user?.role });
+  // Lo que ya está en la barra inferior no se repite aquí, salvo los fijados: si no
+  // aparecieran, en el móvil no habría dónde soltarlos.
+  const inTabs = new Set(bottomTabs(all, pins).map((t) => t.key));
+  const pinnedKeys = new Set(pinnedFirst(all, pins).pinned.map((i) => i.key));
+  const items = all.filter((i) => !inTabs.has(i.key) || pinnedKeys.has(i.key));
 
   return (
     <div className="min-h-screen pb-24 md:pb-6">
@@ -52,24 +43,50 @@ export default function More() {
       <div className="px-4 md:px-6 space-y-2">
         {items.map((item, idx) => (
           <motion.div
-            key={item.to}
+            key={item.key}
             initial={{ opacity: 0, x: -12 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ delay: idx * 0.04, duration: 0.2 }}
           >
-            <NavLink
-              to={item.to}
-              className="flex items-center gap-4 px-4 py-3.5 bg-surface border border-border-subtle rounded-2xl hover:border-border-default transition group"
-            >
-              <div className="w-10 h-10 rounded-xl bg-surface-elevated flex items-center justify-center flex-shrink-0 group-hover:bg-lime/10 transition">
-                <item.icon size={20} className="text-txt-tertiary group-hover:text-lime transition" strokeWidth={1.5} />
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold text-txt-primary">{item.label}</p>
-                <p className="text-xs text-txt-tertiary">{item.desc}</p>
-              </div>
-              <ChevronRight size={16} className="text-txt-tertiary flex-shrink-0" />
-            </NavLink>
+            <div className="relative">
+              <NavLink
+                to={item.to}
+                className="flex items-center gap-4 px-4 py-3.5 bg-surface border border-border-subtle rounded-2xl hover:border-border-default transition group"
+              >
+                <div className="w-10 h-10 rounded-xl bg-surface-elevated flex items-center justify-center flex-shrink-0 group-hover:bg-lime/10 transition">
+                  <item.icon size={20} className="text-txt-tertiary group-hover:text-lime transition" strokeWidth={1.5} />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-semibold text-txt-primary">{item.label}</p>
+                  <p className="text-xs text-txt-tertiary">{item.desc}</p>
+                </div>
+                {/* Hueco para la chincheta, que va fuera del enlace. */}
+                <span className="w-9 flex-shrink-0" aria-hidden="true" />
+                <ChevronRight size={16} className="text-txt-tertiary flex-shrink-0" />
+              </NavLink>
+              {(() => {
+                const isPinned = pinnedKeys.has(item.key);
+                const pinLabel = isPinned ? `Soltar ${item.label}` : `Fijar ${item.label}`;
+                const PinIcon = isPinned ? PinOff : Pin;
+                return (
+                  <button
+                    type="button"
+                    aria-label={pinLabel}
+                    title={pinLabel}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      void onPin(item.key, item.label);
+                    }}
+                    className={`absolute right-12 top-1/2 -translate-y-1/2 flex items-center justify-center w-9 h-9 rounded-xl hover:bg-surface-elevated focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-lime transition ${
+                      isPinned ? 'text-lime' : 'text-txt-tertiary'
+                    }`}
+                  >
+                    <PinIcon size={16} strokeWidth={1.75} />
+                  </button>
+                );
+              })()}
+            </div>
           </motion.div>
         ))}
 
@@ -88,6 +105,8 @@ export default function More() {
           </div>
         </motion.button>
       </div>
+
+      <PinNotice notice={notice} />
     </div>
   );
 }

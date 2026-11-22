@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { visibleNav, pinnedFirst } from './navigation';
+import { visibleNav, pinnedFirst, bottomTabs } from './navigation';
 
 const keys = (xs: { key: string }[]) => xs.map((x) => x.key);
 
@@ -36,5 +36,29 @@ describe('pinnedFirst', () => {
     expect(keys(r.pinned)).toEqual(['customers', 'orders']);
     expect(keys(r.rest)).not.toContain('customers');
     expect(keys(r.rest)).not.toContain('orders');
+  });
+});
+
+describe('bottomTabs', () => {
+  it('sin fijados = Inicio, Chat, Citas, Masivo', () => {
+    const items = visibleNav({ sells: 'both', kitchenEnabled: false, role: 'admin' });
+    const t = bottomTabs(items, []);
+    expect(keys(t)).toEqual(['dashboard', 'conversations', 'appointments', 'campaigns']);
+    expect(t.map((x) => x.short)).toEqual(['Inicio', 'Chat', 'Citas', 'Masivo']);
+  });
+  it('solo productos: sin Citas y siguen siendo 4', () => {
+    const t = keys(bottomTabs(visibleNav({ sells: 'products', kitchenEnabled: false, role: 'admin' }), []));
+    expect(t).not.toContain('appointments');
+    expect(t).toEqual(['dashboard', 'conversations', 'campaigns', 'products']);
+  });
+  it('con fijados: los 4 primeros fijados visibles, en su orden', () => {
+    const items = visibleNav({ sells: 'both', kitchenEnabled: false, role: 'admin' });
+    expect(keys(bottomTabs(items, ['customers', 'orders', 'config', 'analytics', 'products'])))
+      .toEqual(['customers', 'orders', 'config', 'analytics']);
+  });
+  it('con menos de 4 fijados se completa con los de siempre sin repetir', () => {
+    const items = visibleNav({ sells: 'both', kitchenEnabled: false, role: 'admin' });
+    expect(keys(bottomTabs(items, ['customers', 'dashboard'])))
+      .toEqual(['customers', 'dashboard', 'conversations', 'appointments']);
   });
 });
