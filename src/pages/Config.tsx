@@ -852,6 +852,11 @@ function NegocioSection({ storeId }: { storeId: string }) {
         <p className="text-xs text-txt-secondary mb-3">
           Comparte este link para que tus clientes vean tu disponibilidad sin necesidad de registrarse.
         </p>
+        {loadedSells === 'products' && (
+          <p className="text-xs text-amber-400 mb-3">
+            Tu negocio solo vende productos: la reserva en línea está cerrada. El nombre del link se sigue usando en tu tienda pública.
+          </p>
+        )}
         <div className="flex items-center gap-2">
           <span className="text-xs text-txt-tertiary whitespace-nowrap flex-shrink-0">…/cal/</span>
           <input
@@ -862,7 +867,7 @@ function NegocioSection({ storeId }: { storeId: string }) {
             className={ic}
           />
         </div>
-        {form.slug && (
+        {form.slug && loadedSells !== 'products' && (
           <div className="mt-2 flex items-center gap-2 p-2 bg-surface-elevated rounded-lg border border-border-default">
             <span className="text-xs text-txt-secondary truncate flex-1 font-mono">
               {window.location.origin}/cal/{form.slug}
