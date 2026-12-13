@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import {
-  getMySubscription, createCheckout, getStore, updateStore, getStaff, createStaff, updateStaff, deleteStaff, deleteStaffPermanent, getServices, getProducts,
+  getMySubscription, createCheckout, getStore, updateStore, getAppointmentStats, getStaff, createStaff, updateStaff, deleteStaff, deleteStaffPermanent, getServices, getProducts,
   generateStockupLinkCode, getStockupConnection, disconnectStockup, StockupConnectionStatus, StockupLinkCode,
   getUsers, deleteUser, createKitchenAccount, changePassword, logoutAll,
   getBlockedContacts, blockContact, unblockContact,
@@ -161,10 +161,10 @@ const GROUP_CAP_OPTS = Array.from({ length: 20 }, (_, i) => i + 1);
 
 // ── Shared UI components ───────────────────────────────────────────────────
 
-function Toggle({ value, onChange }: { value: boolean; onChange: () => void }) {
+function Toggle({ value, onChange, disabled }: { value: boolean; onChange: () => void; disabled?: boolean }) {
   return (
-    <button type="button" onClick={onChange}
-      className={`relative w-10 h-5 rounded-full transition-colors flex-shrink-0 ${value ? 'bg-lime' : 'bg-surface-overlay'}`}>
+    <button type="button" onClick={onChange} disabled={disabled}
+      className={`relative w-10 h-5 rounded-full transition-colors flex-shrink-0 ${value ? 'bg-lime' : 'bg-surface-overlay'} ${disabled ? 'opacity-50 cursor-not-allowed' : ''}`}>
       <span className={`absolute top-0.5 left-0.5 w-4 h-4 bg-white rounded-full shadow transition-transform ${value ? 'translate-x-5' : ''}`} />
     </button>
   );
@@ -260,6 +260,7 @@ function NegocioSection({ storeId }: { storeId: string }) {
     kitchenEnabled: false,
     kitchenRequiresAcceptance: true,
     menuTitle: '',
+    sells: 'both' as 'products' | 'services' | 'both',
     businessHours: DEFAULT_BUSINESS_HOURS as BusinessHoursJson,
     staffLabel: 'Barbero',
     slug: '',
@@ -277,6 +278,8 @@ function NegocioSection({ storeId }: { storeId: string }) {
   const [initial, setInitial] = useState('');   // snapshot del form cargado para detectar cambios
   const [loadError, setLoadError] = useState('');
   const [loadKey,   setLoadKey]   = useState(0);
+  const [loadedSells, setLoadedSells] = useState<'products' | 'services' | 'both'>('both');
+  const [sellsNotice, setSellsNotice] = useState(false);
 
   useEffect(() => {
     getServices()
@@ -326,6 +329,7 @@ function NegocioSection({ storeId }: { storeId: string }) {
         kitchenEnabled:       d.kitchenEnabled       ?? false,
         kitchenRequiresAcceptance: d.kitchenRequiresAcceptance ?? true,
         menuTitle:            d.menuTitle            ?? '',
+        sells: (['products', 'services', 'both'].includes(d.sells) ? d.sells : 'both') as 'products' | 'services' | 'both',
         businessHours:     d.businessHours      ?? DEFAULT_BUSINESS_HOURS,
         staffLabel:         d.staffLabel         ?? 'Barbero',
         slug:               d.slug               ?? '',
@@ -334,6 +338,7 @@ function NegocioSection({ storeId }: { storeId: string }) {
         appointmentGroupCap: d.appointmentGroupCap ?? 4,
       };
       setForm(loaded);
+      setLoadedSells(loaded.sells);
       setInitial(JSON.stringify(loaded));
     }).catch(err => setLoadError(serverMessage(err, 'No se pudo cargar la configuración de la tienda.')))
       .finally(() => setLoading(false));
@@ -346,10 +351,20 @@ function NegocioSection({ storeId }: { storeId: string }) {
       ? form.paymentMethods.filter(v => v !== val)
       : [...form.paymentMethods, val]);
 
-  const handleSave = async (e?: React.FormEvent) => {
+  const handleSave = async (e?: React.FormEvent, skipSellsCheck = false) => {
     e?.preventDefault();
     setSaving(true); setError('');
     try {
+      // Pasar a "solo productos": avisa si hay citas por venir (no bloquea si falla la consulta).
+      if (!skipSellsCheck && form.sells === 'products' && loadedSells !== 'products') {
+        let pendientes = 0;
+        try {
+          const st = (await getAppointmentStats()).data;
+          pendientes = (Number(st?.upcomingWeek) || 0) + (Number(st?.pending) || 0);
+        } catch { /* sin estadísticas: se guarda sin aviso */ }
+        if (pendientes > 0) { setSellsNotice(true); return; }
+      }
+      setSellsNotice(false);
       await updateStore(storeId, {
         name: form.name, phone: form.phone,
         ownerName:          form.ownerName          || null,
@@ -384,6 +399,7 @@ function NegocioSection({ storeId }: { storeId: string }) {
         kitchenEnabled:       form.kitchenEnabled,
         kitchenRequiresAcceptance: form.kitchenRequiresAcceptance,
         menuTitle:            form.menuTitle.trim() || null,
+        sells:                form.sells,
         businessHours:     form.businessHours,
         staffLabel:         form.staffLabel      || undefined,
         slug:               form.slug            || undefined,
@@ -391,6 +407,7 @@ function NegocioSection({ storeId }: { storeId: string }) {
         autoConfirmAppointments: form.autoConfirmAppointments,
         appointmentGroupCap: form.appointmentGroupCap,
       });
+      setLoadedSells(form.sells);
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
       // La barra lateral muestra "Menú" según el módulo: que lo vea sin recargar.
@@ -432,6 +449,37 @@ function NegocioSection({ storeId }: { storeId: string }) {
     <form onSubmit={handleSave} className="space-y-5">
 
       <GroupTitle title="General" sub="Aplica a pedidos y a citas" />
+
+      {/* Qué vende el negocio: oculta del menú lo que no se usa */}
+      <div className={card}>
+        <div>
+          <h3 className="text-sm font-semibold text-txt-primary" id="sells-label">¿Qué vende tu negocio?</h3>
+          <p className="text-xs text-txt-tertiary">Oculta del menú lo que no usas y la IA deja de ofrecerlo.</p>
+        </div>
+        <div role="group" aria-labelledby="sells-label" className="flex flex-wrap gap-2">
+          {([['products', 'Productos'], ['services', 'Servicios'], ['both', 'Ambos']] as const).map(([val, label]) => (
+            <button key={val} type="button" aria-pressed={form.sells === val}
+              onClick={() => {
+                setForm(p => ({ ...p, sells: val, kitchenEnabled: val === 'services' ? false : p.kitchenEnabled }));
+                setSellsNotice(false);
+              }}
+              className={`text-sm px-4 py-2 rounded-xl border transition ${form.sells === val ? 'border-lime text-lime bg-lime/10' : 'border-border-default text-txt-secondary hover:bg-surface-overlay'}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+        {sellsNotice && (
+          <div role="alert" className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 space-y-2">
+            <p className="text-xs text-txt-primary">Tienes citas próximas: seguirán su curso y sus recordatorios saldrán. La IA no agendará nuevas.</p>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => handleSave(undefined, true)} disabled={saving}
+                className="text-xs px-3 py-1.5 rounded-lg bg-lime text-black font-medium disabled:opacity-50">Guardar igual</button>
+              <button type="button" onClick={() => setSellsNotice(false)}
+                className="text-xs px-3 py-1.5 rounded-lg border border-border-default text-txt-secondary hover:bg-surface-overlay">Cancelar</button>
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* Card 1 — Información básica */}
       <div className={card}>
@@ -611,11 +659,13 @@ function NegocioSection({ storeId }: { storeId: string }) {
         </div>
         <div className="space-y-1 pt-3 border-t border-border-subtle">
           <div className="flex items-center gap-3">
-            <Toggle value={form.kitchenEnabled} onChange={() => setf('kitchenEnabled', !form.kitchenEnabled)} />
+            <Toggle value={form.kitchenEnabled} disabled={form.sells === 'services'} onChange={() => setf('kitchenEnabled', !form.kitchenEnabled)} />
             <span className="text-sm text-txt-primary">Módulo de restaurante</span>
           </div>
           <p className="text-xs text-txt-tertiary ml-12">
-            {form.kitchenEnabled
+            {form.sells === 'services'
+              ? 'Necesita productos: elige Productos o Ambos para activarlo'
+              : form.kitchenEnabled
               ? 'Activa la pantalla Menú: productos preparados sin inventario y opciones con precio (término, adiciones, sabores).'
               : 'Para comida rápida, heladerías y cafeterías: menú con opciones y productos que se preparan al momento.'}
           </p>
@@ -802,6 +852,11 @@ function NegocioSection({ storeId }: { storeId: string }) {
         <p className="text-xs text-txt-secondary mb-3">
           Comparte este link para que tus clientes vean tu disponibilidad sin necesidad de registrarse.
         </p>
+        {loadedSells === 'products' && (
+          <p className="text-xs text-amber-400 mb-3">
+            Tu negocio solo vende productos: la reserva en línea está cerrada. El nombre del link se sigue usando en tu tienda pública.
+          </p>
+        )}
         <div className="flex items-center gap-2">
           <span className="text-xs text-txt-tertiary whitespace-nowrap flex-shrink-0">…/cal/</span>
           <input
@@ -812,7 +867,7 @@ function NegocioSection({ storeId }: { storeId: string }) {
             className={ic}
           />
         </div>
-        {form.slug && (
+        {form.slug && loadedSells !== 'products' && (
           <div className="mt-2 flex items-center gap-2 p-2 bg-surface-elevated rounded-lg border border-border-default">
             <span className="text-xs text-txt-secondary truncate flex-1 font-mono">
               {window.location.origin}/cal/{form.slug}

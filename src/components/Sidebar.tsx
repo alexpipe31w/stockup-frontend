@@ -1,37 +1,13 @@
 import { useState } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import {
-  LayoutDashboard, MessageSquare, CalendarDays, Zap, ShoppingBag,
-  Briefcase, Users, BarChart3, Settings, ChevronLeft, ChevronRight,
-  LogOut, Smartphone, ShoppingCart, UserCog, ClipboardList, UtensilsCrossed, ChefHat,
-} from 'lucide-react';
+import { ChevronLeft, ChevronRight, LogOut, Pin, PinOff } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useStoreFlags } from '../hooks/useStoreFlags';
+import { usePinToggle } from '../hooks/usePinToggle';
+import { visibleNav, pinnedFirst, type NavItem } from '../navigation';
 import Logo from './Logo';
-
-const navItems = [
-  { to: '/dashboard',     label: 'Dashboard',       icon: LayoutDashboard },
-  { to: '/whatsapp',      label: 'WhatsApp',         icon: Smartphone },
-  { to: '/conversations', label: 'Conversaciones',   icon: MessageSquare },
-  { to: '/appointments',  label: 'Citas',            icon: CalendarDays },
-  { to: '/campaigns',     label: 'Campañas',         icon: Zap },
-  { to: '/products',      label: 'Productos',        icon: ShoppingBag },
-  { to: '/services',      label: 'Servicios',        icon: Briefcase },
-  { to: '/orders',         label: 'Ventas Productos',  icon: ShoppingCart },
-  { to: '/service-orders', label: 'Ventas Servicios',  icon: ClipboardList },
-  { to: '/customers',     label: 'Clientes',         icon: Users },
-  { to: '/analytics',     label: 'Analíticas',       icon: BarChart3 },
-  { to: '/config',        label: 'Configuración',    icon: Settings },
-];
-
-// Solo con el módulo de restaurante activo; va justo después de "Productos".
-const menuItem = { to: '/menu', label: 'Menú', icon: UtensilsCrossed };
-const kitchenItem = { to: '/cocina', label: 'Cocina', icon: ChefHat };
-
-const adminItems = [
-  { to: '/users', label: 'Usuarios', icon: UserCog },
-];
+import PinNotice from './PinNotice';
 
 export default function Sidebar() {
   const [collapsed, setCollapsed] = useState(false);
@@ -39,12 +15,62 @@ export default function Sidebar() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const { kitchenEnabled } = useStoreFlags();
+  const { kitchenEnabled, sells } = useStoreFlags();
+  const { pins, onPin, notice } = usePinToggle();
 
-  const base = kitchenEnabled
-    ? navItems.flatMap((it) => (it.to === '/products' ? [it, menuItem, kitchenItem] : [it]))
-    : navItems;
-  const items = user?.role === 'superadmin' ? [...base, ...adminItems] : base;
+  const items = visibleNav({ sells, kitchenEnabled, role: user?.role });
+  const { pinned, rest } = pinnedFirst(items, pins);
+
+  const renderItem = (item: NavItem, isPinned: boolean) => {
+    const isActive = location.pathname === item.to;
+    const pinLabel = isPinned ? `Soltar ${item.label}` : `Fijar ${item.label}`;
+    const PinIcon = isPinned ? PinOff : Pin;
+    return (
+      <div key={item.key} className="relative group/row">
+        <NavLink
+          to={item.to}
+          className={`relative flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-150 group ${collapsed ? '' : 'pr-10'}`}
+          style={{ background: isActive ? 'rgba(212, 255, 0, 0.08)' : 'transparent' }}
+          title={collapsed ? item.label : undefined}
+        >
+          {isActive && (
+            <motion.div
+              layoutId="sidebar-active"
+              className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-6 rounded-full bg-lime"
+              transition={{ type: 'spring', stiffness: 300, damping: 30 }}
+            />
+          )}
+          <item.icon
+            size={20}
+            strokeWidth={isActive ? 2 : 1.5}
+            className={isActive ? 'text-lime' : 'text-txt-tertiary group-hover:text-txt-primary transition-colors'}
+          />
+          {!collapsed && (
+            <span className={`text-sm font-medium transition-colors whitespace-nowrap ${
+              isActive ? 'text-lime' : 'text-txt-secondary group-hover:text-txt-primary'
+            }`}>
+              {item.label}
+            </span>
+          )}
+        </NavLink>
+        {!collapsed && (
+          <button
+            type="button"
+            aria-label={pinLabel}
+            title={pinLabel}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              void onPin(item.key, item.label);
+            }}
+            className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center justify-center w-7 h-7 rounded-lg text-txt-tertiary hover:text-txt-primary hover:bg-surface-elevated opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-lime transition"
+          >
+            <PinIcon size={14} strokeWidth={1.75} />
+          </button>
+        )}
+      </div>
+    );
+  };
 
   return (
     <aside
@@ -56,37 +82,16 @@ export default function Sidebar() {
       </div>
 
       <nav className="flex-1 px-3 py-4 space-y-0.5 overflow-y-auto no-scrollbar">
-        {items.map((item) => {
-          const isActive = location.pathname === item.to;
-          return (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              className="relative flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-150 group"
-              style={{ background: isActive ? 'rgba(212, 255, 0, 0.08)' : 'transparent' }}
-            >
-              {isActive && (
-                <motion.div
-                  layoutId="sidebar-active"
-                  className="absolute left-0 top-1/2 -translate-y-1/2 w-[3px] h-6 rounded-full bg-lime"
-                  transition={{ type: 'spring', stiffness: 300, damping: 30 }}
-                />
-              )}
-              <item.icon
-                size={20}
-                strokeWidth={isActive ? 2 : 1.5}
-                className={isActive ? 'text-lime' : 'text-txt-tertiary group-hover:text-txt-primary transition-colors'}
-              />
-              {!collapsed && (
-                <span className={`text-sm font-medium transition-colors whitespace-nowrap ${
-                  isActive ? 'text-lime' : 'text-txt-secondary group-hover:text-txt-primary'
-                }`}>
-                  {item.label}
-                </span>
-              )}
-            </NavLink>
-          );
-        })}
+        {pinned.length > 0 && (
+          <>
+            {!collapsed && (
+              <p className="px-3 pb-1 text-xs font-semibold uppercase tracking-wide text-txt-tertiary">Fijados</p>
+            )}
+            {pinned.map((item) => renderItem(item, true))}
+            <div role="separator" className="my-2 mx-3 border-t border-border-subtle" />
+          </>
+        )}
+        {rest.map((item) => renderItem(item, false))}
       </nav>
 
       <div className="p-3 border-t border-border-subtle space-y-1 flex-shrink-0">
@@ -118,6 +123,8 @@ export default function Sidebar() {
           {!collapsed && <span className="text-sm">Cerrar sesión</span>}
         </button>
       </div>
+
+      <PinNotice notice={notice} />
     </aside>
   );
 }

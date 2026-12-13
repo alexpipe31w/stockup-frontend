@@ -1,6 +1,10 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useParams } from 'react-router-dom';
+import { CalendarOff, SearchX } from 'lucide-react';
 import { getPublicStore, getPublicAvailability, bookPublicAppointment } from '../services/api';
+
+// Mismo texto que devuelve la API (public.service.ts NO_BOOKINGS).
+const NO_BOOKINGS = 'Este negocio no agenda citas';
 
 interface StaffSlots { staffId: string | null; name: string; slots: string[]; occupiedSlots?: string[]; }
 interface ServiceVariantOption { variantId: string; name: string; priceOverride?: number | null; estimatedMinutes?: number | null; }
@@ -40,7 +44,8 @@ export default function PublicCalendar() {
   const [staff,    setStaff]              = useState<StaffSlots[]>([]);
   const [loading,  setLoading]            = useState(true);
   const [loadSlots, setLoadSlots]         = useState(false);
-  const [notFound, setNotFound]           = useState(false);
+  // Motivo del 404: tienda inexistente o tienda que no agenda citas (solo vende productos).
+  const [notFound, setNotFound]           = useState<string | null>(null);
 
   const [serviceId,  setServiceId]  = useState('');
   const [variantId,  setVariantId]  = useState('');
@@ -50,7 +55,7 @@ export default function PublicCalendar() {
     if (!slug) return;
     getPublicStore(slug)
       .then(r => setStore(r.data))
-      .catch(() => setNotFound(true))
+      .catch((err: any) => setNotFound(err?.response?.data?.message || 'Negocio no encontrado'))
       .finally(() => setLoading(false));
   }, [slug]);
 
@@ -89,12 +94,18 @@ export default function PublicCalendar() {
     </div>
   );
 
+  const noBookings = notFound === NO_BOOKINGS;
+
   if (notFound) return (
     <div className="min-h-screen bg-[#0A0A0F] flex items-center justify-center px-4">
       <div className="text-center">
-        <p className="text-5xl mb-4">🔍</p>
-        <h1 className="text-xl font-bold text-white mb-2">Negocio no encontrado</h1>
-        <p className="text-sm text-gray-400">Verifica que el link sea correcto.</p>
+        {noBookings
+          ? <CalendarOff className="w-12 h-12 mx-auto mb-4 text-gray-500" aria-hidden />
+          : <SearchX className="w-12 h-12 mx-auto mb-4 text-gray-500" aria-hidden />}
+        <h1 className="text-xl font-bold text-white mb-2">{notFound}</h1>
+        <p className="text-sm text-gray-400">
+          {noBookings ? 'Escríbele al negocio por WhatsApp para más información.' : 'Verifica que el link sea correcto.'}
+        </p>
       </div>
     </div>
   );
